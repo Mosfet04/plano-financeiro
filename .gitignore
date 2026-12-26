@@ -33,6 +33,9 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# dump do banco de produção (scripts/backup-db.mjs)
+/backups/
+
 # planilhas / extratos com dados financeiros pessoais
 *.xlsx
 *.csv

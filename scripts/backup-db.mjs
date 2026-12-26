@@ -75,15 +75,20 @@ dump.on("error", (cause) => {
   if (cause.code === "ENOENT") {
     console.error(
       "\npg_dump não encontrado. Instale o cliente do Postgres:\n" +
-        "  sudo apt install postgresql-client-17\n\n" +
+        "  sudo apt install postgresql-client-18\n\n" +
         "A versão do cliente tem que ser IGUAL OU MAIOR que a do servidor.\n" +
-        "O Neon roda 17 — um pg_dump 16 recusa a conexão."
+        "O Neon roda 18, que vem do repositório oficial: https://wiki.postgresql.org/wiki/Apt"
     );
   } else {
     console.error(`\nfalhou ao chamar pg_dump: ${cause.message}`);
   }
   process.exit(1);
 });
+
+// Escuta ANTES do pipeline: quando o pg_dump falha logo, o "close" sai enquanto
+// o arquivo ainda está sendo gravado. Escutar depois perdia o evento, e o
+// arquivo vazio ficava na pasta com cara de backup.
+const closed = new Promise((resolve) => dump.on("close", resolve));
 
 try {
   await pipeline(dump.stdout, createGzip({ level: 9 }), createWriteStream(file));
@@ -93,7 +98,7 @@ try {
   process.exit(1);
 }
 
-const code = await new Promise((resolve) => dump.on("close", resolve));
+const code = await closed;
 if (code !== 0) {
   // Arquivo truncado é pior que arquivo nenhum: parece backup e não é.
   await unlink(file).catch(() => {});
