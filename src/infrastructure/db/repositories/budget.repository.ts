@@ -1,4 +1,5 @@
-import { and, asc, eq, gte, lte } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lte } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 
 import type {
   BudgetCategoryRepository,
@@ -9,7 +10,7 @@ import type {
 import type { BudgetCategory } from "@/core/domain/budget/budget-category.entity";
 import type { RecurringItem } from "@/core/domain/expense/recurring-item.entity";
 import type { Goal } from "@/core/domain/goal/goal.entity";
-import { daysInMonth, type YearMonth } from "@/core/domain/shared/month";
+import { endOfMonthDate, type YearMonth } from "@/core/domain/shared/month";
 import type { Transaction } from "@/core/domain/transaction/transaction.entity";
 
 import type { Database } from "../client";
@@ -119,23 +120,7 @@ export class DrizzleGoalRepository implements GoalRepository {
   }
 
   async save(goal: Goal): Promise<void> {
-    const values = {
-      id: goal.id,
-      planId: goal.planId,
-      name: goal.name,
-      amountCents: goal.amount,
-      targetMonth: goal.targetMonth,
-      fundingSource: goal.fundingSource,
-      note: goal.note,
-      status: goal.status,
-      sortOrder: goal.sortOrder,
-      updatedAt: new Date(),
-    };
-
-    await this.db
-      .insert(goals)
-      .values(values)
-      .onConflictDoUpdate({ target: goals.id, set: values });
+    await upsertGoal(this.db, goal);
   }
 
   async delete(id: string): Promise<void> {
@@ -143,17 +128,55 @@ export class DrizzleGoalRepository implements GoalRepository {
   }
 }
 
+function upsertGoal(db: Database, goal: Goal) {
+  const values = {
+    id: goal.id,
+    planId: goal.planId,
+    name: goal.name,
+    amountCents: goal.amount,
+    targetMonth: goal.targetMonth,
+    fundingSource: goal.fundingSource,
+    note: goal.note,
+    status: goal.status,
+    sortOrder: goal.sortOrder,
+    updatedAt: new Date(),
+  };
+  return db.insert(goals).values(values).onConflictDoUpdate({ target: goals.id, set: values });
+}
+
+function upsertTransaction(db: Database, transaction: Transaction) {
+  const values = {
+    id: transaction.id,
+    planId: transaction.planId,
+    date: transaction.date,
+    description: transaction.description,
+    kind: transaction.kind,
+    categoryId: transaction.categoryId,
+    goalId: transaction.goalId,
+    paymentMethod: transaction.paymentMethod,
+    amountCents: transaction.amount,
+    clientRequestId: transaction.clientRequestId,
+  };
+  return db
+    .insert(transactions)
+    .values(values)
+    .onConflictDoUpdate({ target: transactions.id, set: values });
+}
+
 export class DrizzleTransactionRepository implements TransactionRepository {
   constructor(private readonly db: Database) {}
 
-  async listByMonth(planId: string, month: YearMonth): Promise<Transaction[]> {
-    // A data é texto "YYYY-MM-DD", então a comparação lexicográfica dá o mês.
-    const last = String(daysInMonth(month)).padStart(2, "0");
+  listByMonth(planId: string, month: YearMonth): Promise<Transaction[]> {
+    return this.listByRange(planId, `${month}-01`, endOfMonthDate(month));
+  }
+
+  async listByRange(planId: string, from: string, to: string): Promise<Transaction[]> {
+    // A data é texto "YYYY-MM-DD", então a comparação lexicográfica basta.
     const rows = await this.db.query.transactions.findMany({
       where: and(
         eq(transactions.planId, planId),
-        gte(transactions.date, `${month}-01`),
-        lte(transactions.date, `${month}-${last}`)
+        gte(transactions.date, from),
+        lte(transactions.date, to)
       ),
       orderBy: [asc(transactions.date), asc(transactions.createdAt)],
     });
@@ -173,26 +196,26 @@ export class DrizzleTransactionRepository implements TransactionRepository {
   }
 
   async save(transaction: Transaction): Promise<void> {
-    const values = {
-      id: transaction.id,
-      planId: transaction.planId,
-      date: transaction.date,
-      description: transaction.description,
-      kind: transaction.kind,
-      categoryId: transaction.categoryId,
-      goalId: transaction.goalId,
-      paymentMethod: transaction.paymentMethod,
-      amountCents: transaction.amount,
-      clientRequestId: transaction.clientRequestId,
-    };
+    await upsertTransaction(this.db, transaction);
+  }
 
-    await this.db
-      .insert(transactions)
-      .values(values)
-      .onConflictDoUpdate({ target: transactions.id, set: values });
+  async saveAll(entries: readonly Transaction[], movedGoals: readonly Goal[]): Promise<void> {
+    const statements: BatchItem<"pg">[] = [
+      ...entries.map((entry) => upsertTransaction(this.db, entry)),
+      ...movedGoals.map((goal) => upsertGoal(this.db, goal)),
+    ];
+    const [first, ...rest] = statements;
+    if (first) await this.db.batch([first, ...rest]);
   }
 
   async delete(id: string): Promise<void> {
     await this.db.delete(transactions).where(eq(transactions.id, id));
+  }
+
+  async deleteMany(planId: string, ids: readonly string[]): Promise<void> {
+    if (ids.length === 0) return;
+    await this.db
+      .delete(transactions)
+      .where(and(eq(transactions.planId, planId), inArray(transactions.id, [...ids])));
   }
 }

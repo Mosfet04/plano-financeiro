@@ -8,6 +8,7 @@ import {
   PAIRING_TTL_SECONDS,
   PairingStatus,
   type Device,
+  type IssuedTokenKind,
 } from "@/core/domain/device/device.entity";
 import { DomainError, err, ok, type Result } from "@/core/domain/shared/result";
 
@@ -34,8 +35,10 @@ export interface IssuedToken {
 
 /** Prefixo para reconhecer o token num log ou num vazamento. */
 const TOKEN_PREFIX = "pfw_";
-const AGENT_TOKEN_PREFIX = "pfa_";
-const AGENT_NAME = "Rotina do Claude";
+const ISSUED: Record<IssuedTokenKind, { readonly prefix: string; readonly name: string }> = {
+  AGENT: { prefix: "pfa_", name: "Rotina do Claude" },
+  CONNECTOR: { prefix: "pfc_", name: "Conversas do Claude" },
+};
 /** A renovação do prazo só grava uma vez por hora — não a cada chamada do relógio. */
 const TOUCH_INTERVAL_MS = 3_600_000;
 
@@ -134,27 +137,27 @@ export class DevicePairingUseCase {
   }
 
   /**
-   * Token da rotina mensal, gerado por quem está logado — não há relógio para
-   * mostrar código, então o pareamento é você copiar o token para o ambiente
-   * da rotina. Só um vale por vez: gerar outro revoga o anterior, que é o que
-   * você quer quando acha que o antigo vazou.
+   * Token da rotina mensal ou do conector, gerado por quem está logado — não há
+   * relógio para mostrar código, então o pareamento é você copiar o token para
+   * lá. Só um de cada tipo vale por vez: gerar outro revoga o anterior, que é o
+   * que você quer quando acha que o antigo vazou.
    */
-  async issueAgentToken(planId: string): Promise<IssuedToken> {
+  async issueToken(planId: string, kind: IssuedTokenKind): Promise<IssuedToken> {
     const now = this.clock.now();
 
     const current = await this.devices.listByPlan(planId);
     for (const device of current) {
-      if (device.kind === DeviceKind.AGENT && device.revokedAt === null) {
+      if (device.kind === kind && device.revokedAt === null) {
         await this.devices.save({ ...device, revokedAt: now });
       }
     }
 
-    const token = `${AGENT_TOKEN_PREFIX}${this.secrets.token()}`;
+    const token = `${ISSUED[kind].prefix}${this.secrets.token()}`;
     const device: Device = {
       id: this.ids.generate(),
       planId,
-      kind: DeviceKind.AGENT,
-      name: AGENT_NAME,
+      kind,
+      name: ISSUED[kind].name,
       tokenHash: this.secrets.hash(token),
       createdAt: now,
       lastUsedAt: now,

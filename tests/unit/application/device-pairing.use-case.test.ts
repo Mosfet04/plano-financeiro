@@ -134,16 +134,28 @@ describe("DevicePairingUseCase", () => {
 
   it("o token da rotina só abre as rotas da rotina, e gerar outro revoga o anterior", async () => {
     const ctx = setup();
-    const first = await ctx.useCase.issueAgentToken("plan-1");
+    const first = await ctx.useCase.issueToken("plan-1", DeviceKind.AGENT);
     expect(first.token.startsWith("pfa_")).toBe(true);
 
     expect((await ctx.useCase.authenticate(first.token, DeviceKind.AGENT)).ok).toBe(true);
     expect((await ctx.useCase.authenticate(first.token, DeviceKind.WATCH)).ok).toBe(false);
 
-    const second = await ctx.useCase.issueAgentToken("plan-1");
+    const second = await ctx.useCase.issueToken("plan-1", DeviceKind.AGENT);
     expect((await ctx.useCase.authenticate(first.token, DeviceKind.AGENT)).ok).toBe(false);
     const resolved = await ctx.useCase.authenticate(second.token, DeviceKind.AGENT);
     expect(resolved.ok && resolved.value.planId).toBe("plan-1");
+  });
+
+  it("o token do conector só abre o MCP, e gerar um não derruba o da rotina", async () => {
+    const ctx = setup();
+    const agent = await ctx.useCase.issueToken("plan-1", DeviceKind.AGENT);
+    const connector = await ctx.useCase.issueToken("plan-1", DeviceKind.CONNECTOR);
+    expect(connector.token.startsWith("pfc_")).toBe(true);
+
+    expect((await ctx.useCase.authenticate(connector.token, DeviceKind.CONNECTOR)).ok).toBe(true);
+    expect((await ctx.useCase.authenticate(connector.token, DeviceKind.AGENT)).ok).toBe(false);
+    expect((await ctx.useCase.authenticate(agent.token, DeviceKind.CONNECTOR)).ok).toBe(false);
+    expect((await ctx.useCase.authenticate(agent.token, DeviceKind.AGENT)).ok).toBe(true);
   });
 
   it("o token do relógio não abre as rotas da rotina", async () => {

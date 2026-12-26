@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 
 import { resolvePlanContext } from "@/app/actions/plan-context";
@@ -15,8 +16,9 @@ export default async function DispositivosPage({
   const ctx = await resolvePlanContext();
   if (!ctx) notFound();
 
-  const [{ codigo }, devices] = await Promise.all([
+  const [{ codigo }, requestHeaders, devices] = await Promise.all([
     searchParams,
+    headers(),
     ctx.container.repos.devices.listByPlan(ctx.planId),
   ]);
   const now = ctx.container.clock.now();
@@ -29,11 +31,18 @@ export default async function DispositivosPage({
     expiresAt: device.expiresAt.toISOString(),
   });
 
+  const rowsOf = (kind: DeviceKind) => active.filter((device) => device.kind === kind).map(toRow);
+
+  const protocol = requestHeaders.get("x-forwarded-proto") ?? "http";
+  const connectorUrl = `${protocol}://${requestHeaders.get("host")}/api/mcp`;
+
   return (
     <DispositivosClient
       initialCode={codigo ?? ""}
-      devices={active.filter((device) => device.kind === DeviceKind.WATCH).map(toRow)}
-      agentTokens={active.filter((device) => device.kind === DeviceKind.AGENT).map(toRow)}
+      connectorUrl={connectorUrl}
+      devices={rowsOf(DeviceKind.WATCH)}
+      agentTokens={rowsOf(DeviceKind.AGENT)}
+      connectorTokens={rowsOf(DeviceKind.CONNECTOR)}
     />
   );
 }

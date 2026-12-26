@@ -1,16 +1,19 @@
 /**
  * Quem usa o token. O relógio fala com `/api/watch`; a rotina mensal do Claude
- * fala com `/api/agent`. Um token não abre as rotas do outro: vazar o da rotina
- * não deixa ninguém lançar gasto, e o do relógio não lê o plano inteiro.
+ * fala com `/api/agent`; as conversas com o Claude falam com `/api/mcp`. Um
+ * token não abre as rotas do outro: vazar o da rotina não deixa ninguém lançar
+ * gasto, e o do relógio não lê o plano inteiro. O do conector é o mais forte —
+ * lê e altera tudo.
  */
 export const DeviceKind = {
   WATCH: "WATCH",
   AGENT: "AGENT",
+  CONNECTOR: "CONNECTOR",
 } as const;
 export type DeviceKind = (typeof DeviceKind)[keyof typeof DeviceKind];
 
 /**
- * Um relógio pareado com o plano, ou o token da rotina do Claude. O token de
+ * Um relógio pareado com o plano, ou um token do Claude. O token de
  * acesso nunca é guardado — só o hash dele; quem perde o token pareia de novo.
  */
 export interface Device {
@@ -25,6 +28,9 @@ export interface Device {
   readonly expiresAt: Date;
   readonly revokedAt: Date | null;
 }
+
+/** Os tipos que você gera logado e cola em outro lugar, sem pareamento por código. */
+export type IssuedTokenKind = Exclude<DeviceKind, typeof DeviceKind.WATCH>;
 
 export const PairingStatus = {
   PENDING: "PENDING",

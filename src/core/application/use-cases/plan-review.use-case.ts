@@ -499,8 +499,13 @@ export class PlanReviewUseCase {
   }
 
   async latest(planId: string): Promise<ReviewWithSuggestions | null> {
-    const [latest] = await this.reviews.listRecent(planId, 1);
+    const [latest] = await this.recent(planId, 1);
     return latest ?? null;
+  }
+
+  /** As revisões mais novas primeiro. */
+  recent(planId: string, limit: number): Promise<ReviewWithSuggestions[]> {
+    return this.reviews.listRecent(planId, limit);
   }
 
   private async apply(planId: string, change: SuggestionChange): Promise<Result<void>> {

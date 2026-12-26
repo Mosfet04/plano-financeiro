@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";
 
-import { approvePairing, issueAgentToken, revokeDevice } from "@/app/actions/device.actions";
+import { approvePairing, issueToken, revokeDevice } from "@/app/actions/device.actions";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/field";
@@ -22,46 +22,20 @@ const date = (iso: string) => new Date(iso).toLocaleDateString("pt-BR");
 
 export function DispositivosClient({
   initialCode,
+  connectorUrl,
   devices,
   agentTokens,
+  connectorTokens,
 }: {
   initialCode: string;
+  connectorUrl: string;
   devices: readonly DeviceRow[];
   agentTokens: readonly DeviceRow[];
+  connectorTokens: readonly DeviceRow[];
 }) {
   const router = useRouter();
   const [code, setCode] = React.useState(initialCode);
-  const [issuedToken, setIssuedToken] = React.useState<string | null>(null);
   const [pending, startTransition] = React.useTransition();
-
-  function handleIssueToken() {
-    if (
-      agentTokens.length > 0 &&
-      !window.confirm(
-        "Gerar outro token desliga o atual. A rotina só volta a funcionar com o novo."
-      )
-    ) {
-      return;
-    }
-    startTransition(async () => {
-      const result = await issueAgentToken();
-      if (!result.ok) {
-        toast.error(result.error);
-        return;
-      }
-      setIssuedToken(result.token);
-      router.refresh();
-    });
-  }
-
-  async function handleCopy(token: string) {
-    try {
-      await navigator.clipboard.writeText(token);
-      toast.success("Token copiado.");
-    } catch {
-      toast.error("Não deu para copiar. Selecione o texto e copie à mão.");
-    }
-  }
 
   function handlePair(event: React.FormEvent) {
     event.preventDefault();
@@ -153,70 +127,149 @@ export function DispositivosClient({
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Rotina do Claude</CardTitle>
-          <p className="text-fg-muted text-xs">
-            Todo dia 2 a rotina lê o plano, testa ajustes no motor e deixa sugestões no Resumo para
-            você aplicar ou recusar. Ela não muda nada sozinha. O token só dá acesso ao seu plano e
-            só às rotas da rotina.
-          </p>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          {issuedToken ? (
-            <div className="border-brand bg-brand-tint rounded-control flex flex-col gap-2 border p-3">
-              <span className="text-xs font-semibold">
-                Copie agora — ele não aparece de novo. Cadastre como API credential do ambiente da
-                rotina, em claude.ai/code.
-              </span>
-              <div className="flex items-center gap-2">
-                <code className="tabular min-w-0 flex-1 text-xs break-all">{issuedToken}</code>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="icon"
-                  aria-label="Copiar token"
-                  onClick={() => handleCopy(issuedToken)}
-                >
-                  <Copy />
-                </Button>
-              </div>
-            </div>
-          ) : null}
+      <TokenCard
+        kind="CONNECTOR"
+        title="Claude (conversas)"
+        description="Conecta o plano a qualquer conversa com o Claude: perguntar, lançar gastos por print, corrigir e apagar. Este token lê e altera o plano inteiro. Não mande para ninguém."
+        copyHint="Copie agora — ele não aparece de novo. Em claude.ai → Configurações → Conectores → Adicionar conector personalizado, use a URL abaixo e cole o token como API key, em Authorization: Bearer."
+        replaceWarning="Gerar outro token desliga o atual. Você vai precisar remover o conector no Claude e adicionar de novo com o novo token."
+        tokens={connectorTokens}
+        pending={pending}
+        onRevoke={handleRevoke}
+      >
+        <CopyRow label="URL do conector" value={connectorUrl} />
+      </TokenCard>
 
-          {agentTokens.map((device) => (
-            <div key={device.id} className="flex items-center gap-3">
-              <Bot className="text-fg-muted size-5 shrink-0" aria-hidden />
-              <div className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate text-sm font-semibold">{device.name}</span>
-                <span className="text-fg-muted text-xs">
-                  Gerado em {date(device.createdAt)} · usado em {date(device.lastUsedAt)} · expira
-                  em {date(device.expiresAt)}
-                </span>
-              </div>
-              <Button
-                type="button"
-                variant="subtle"
-                size="sm"
-                disabled={pending}
-                onClick={() => handleRevoke(device)}
-              >
-                Revogar
-              </Button>
-            </div>
-          ))}
-
-          <Button
-            type="button"
-            variant={agentTokens.length > 0 ? "secondary" : "primary"}
-            size="touch"
-            disabled={pending}
-            onClick={handleIssueToken}
-          >
-            {agentTokens.length > 0 ? "Gerar outro token" : "Gerar token da rotina"}
-          </Button>
-        </CardContent>
-      </Card>
+      <TokenCard
+        kind="AGENT"
+        title="Rotina do Claude"
+        description="Todo dia 2 a rotina lê o plano, testa ajustes no motor e deixa sugestões no Resumo para você aplicar ou recusar. Ela não muda nada sozinha. O token só dá acesso ao seu plano e só às rotas da rotina."
+        copyHint="Copie agora — ele não aparece de novo. Cadastre como API credential do ambiente da rotina, em claude.ai/code."
+        replaceWarning="Gerar outro token desliga o atual. A rotina só volta a funcionar com o novo."
+        tokens={agentTokens}
+        pending={pending}
+        onRevoke={handleRevoke}
+      />
     </div>
+  );
+}
+
+async function copy(value: string) {
+  try {
+    await navigator.clipboard.writeText(value);
+    toast.success("Copiado.");
+  } catch {
+    toast.error("Não deu para copiar. Selecione o texto e copie à mão.");
+  }
+}
+
+function CopyRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center gap-2">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <span className="text-fg-muted text-xs">{label}</span>
+        <code className="tabular text-xs break-all">{value}</code>
+      </div>
+      <Button
+        type="button"
+        variant="secondary"
+        size="icon"
+        aria-label={`Copiar ${label}`}
+        onClick={() => copy(value)}
+      >
+        <Copy />
+      </Button>
+    </div>
+  );
+}
+
+/** Um token que você gera aqui e cola em outro lugar. Só aparece uma vez. */
+function TokenCard({
+  kind,
+  title,
+  description,
+  copyHint,
+  replaceWarning,
+  tokens,
+  pending,
+  onRevoke,
+  children,
+}: {
+  kind: "AGENT" | "CONNECTOR";
+  title: string;
+  description: string;
+  copyHint: string;
+  replaceWarning: string;
+  tokens: readonly DeviceRow[];
+  pending: boolean;
+  onRevoke: (device: DeviceRow) => void;
+  children?: React.ReactNode;
+}) {
+  const router = useRouter();
+  const [issued, setIssued] = React.useState<string | null>(null);
+  const [issuing, startTransition] = React.useTransition();
+
+  function handleIssue() {
+    if (tokens.length > 0 && !window.confirm(replaceWarning)) return;
+    startTransition(async () => {
+      const result = await issueToken({ kind });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      setIssued(result.token);
+      router.refresh();
+    });
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{title}</CardTitle>
+        <p className="text-fg-muted text-xs">{description}</p>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        {issued ? (
+          <div className="border-brand bg-brand-tint rounded-control flex flex-col gap-2 border p-3">
+            <span className="text-xs font-semibold">{copyHint}</span>
+            <CopyRow label="Token" value={issued} />
+          </div>
+        ) : null}
+
+        {children}
+
+        {tokens.map((device) => (
+          <div key={device.id} className="flex items-center gap-3">
+            <Bot className="text-fg-muted size-5 shrink-0" aria-hidden />
+            <div className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate text-sm font-semibold">{device.name}</span>
+              <span className="text-fg-muted text-xs">
+                Gerado em {date(device.createdAt)} · usado em {date(device.lastUsedAt)} · expira em{" "}
+                {date(device.expiresAt)}
+              </span>
+            </div>
+            <Button
+              type="button"
+              variant="subtle"
+              size="sm"
+              disabled={pending || issuing}
+              onClick={() => onRevoke(device)}
+            >
+              Revogar
+            </Button>
+          </div>
+        ))}
+
+        <Button
+          type="button"
+          variant={tokens.length > 0 ? "secondary" : "primary"}
+          size="touch"
+          disabled={pending || issuing}
+          onClick={handleIssue}
+        >
+          {tokens.length > 0 ? "Gerar outro token" : "Gerar token"}
+        </Button>
+      </CardContent>
+    </Card>
   );
 }

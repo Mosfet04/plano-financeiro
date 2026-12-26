@@ -21,6 +21,7 @@ Onion, com dependências apontando sempre para dentro:
 
 ```
 app/                     páginas, server actions, route handlers
+app/operations/          gravações compartilhadas pelas actions e pelo MCP
 src/composition/         raiz de composição (buildContainer)
 src/core/application/    ports/ (interfaces) + use-cases/
 src/core/domain/         entidades, regras puras — zero import de framework
@@ -43,7 +44,9 @@ Aliases: `@/core/*`, `@/infra/*`, `@/composition/*`, `@/*`.
   nove: `getProjection`, `createPlan`, `closeMonth`, `settleMonth` (a virada do mês),
   `refreshMarketRates`, `planReview` (a revisão mensal), e os três do relógio —
   `devicePairing`, `watchSnapshot` e `recordWatchTransaction`.
-- **Toda action confere o dono** antes de gravar ou apagar: id vindo do cliente não é confiável.
+- **Gravação mora em `app/operations/`**: schema em reais, conferência de dono e regra. As server
+  actions (sessão) e o MCP (token) são duas bordas finas da mesma operação.
+- **Toda operação confere o dono** antes de gravar ou apagar: id vindo do cliente não é confiável.
 
 ## Como o motor funciona
 
@@ -480,6 +483,55 @@ Gerar outro revoga o anterior.
 
 Se a virada do mês ainda não foi feita, a rotina só deixa um lembrete: com os saldos velhos,
 qualquer sugestão sairia de números errados.
+
+## Claude nas conversas (MCP)
+
+`/api/mcp` é um servidor MCP: liga o plano a qualquer conversa com o Claude, na web, no celular, no
+desktop e no Claude Code. Dá para perguntar qualquer coisa do plano, mandar print de gastos para
+lançar, corrigir, apagar, mexer nas premissas e fazer a virada.
+
+**Conectar** (uma vez):
+
+1. `/dispositivos` → Claude (conversas) → **Gerar token**. Ele aparece uma vez só.
+2. Em claude.ai → Configurações → Conectores → **Adicionar conector personalizado**: a URL que o
+   card mostra (`https://<dominio>/api/mcp`) e o token como **API key**, enviado em
+   `Authorization: Bearer`. Se a tela pedir o cabeçalho inteiro, digite `Bearer ` antes do token.
+3. Deixe as ferramentas que gravam em "pedir aprovação".
+
+Só no Claude Code, sem passar pelo claude.ai:
+
+```bash
+claude mcp add --transport http plano https://<dominio>/api/mcp --header "Authorization: Bearer <token>"
+```
+
+| Grupo              | Ferramentas                                                                                                                                                                                                                                         |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ler                | `get_overview`, `get_month`, `list_transactions`, `get_projection`, `list_goals`, `get_assumptions`, `get_history`                                                                                                                                  |
+| Testar, sem gravar | `simulate_changes`, `preview_transactions`, `preview_month_turnover`                                                                                                                                                                                |
+| Lançamentos        | `create_transactions`, `update_transaction`, `delete_transactions`                                                                                                                                                                                  |
+| Metas              | `save_goal`, `delete_goal`, `resolve_pending_goal`                                                                                                                                                                                                  |
+| Premissas          | `save_category`, `save_recurring_item`, `save_cash_account`, `save_investment`, `update_income`, `update_financing`, `update_fgts`, `update_yield_policy`, `set_reserve_target`, `set_savings_boost`, `set_extra_amortization`, `delete_assumption` |
+| Virada e revisão   | `settle_month`, `reopen_month`, `decide_suggestion`                                                                                                                                                                                                 |
+
+O que vale saber antes de mexer:
+
+- **O print não chega ao servidor.** O Claude lê a imagem na conversa e manda os gastos prontos.
+- **O dinheiro atravessa em reais**, e só ali: `presenters.ts` converte na saída, a operação na
+  entrada.
+- **Edição é parcial.** A ferramenta lê o que existe, aplica o que veio e regrava. Por isso os
+  campos de `app/operations/schemas.ts` não têm valor padrão: no Zod 4 um campo omitido com padrão
+  volta preenchido e apagaria o que estava gravado.
+- **Lote é tudo ou nada**, e lançamento com mesma data, valor e tipo de um existente é recusado até
+  vir com `allowDuplicate`. É o que segura print sobreposto e reenvio depois de timeout.
+- **Toda gravação devolve o antes e o depois**, e a exclusão devolve o que apagou.
+- **A confirmação é do Claude, não do servidor.** `instructions.ts` manda mostrar e esperar o ok, e
+  toda ferramenta que grava vai marcada como destrutiva para o cliente pedir permissão. O servidor
+  não tem como provar que você viu a lista.
+
+**O token** é um `devices` com `kind = CONNECTOR`: mesmo hash, mesma expiração por 90 dias sem uso,
+mesma revogação. É o mais forte dos três, porque **lê e altera o plano inteiro**; os do relógio e
+da rotina não abrem o MCP. Gerar outro revoga o anterior, e como o claude.ai não deixa trocar o
+token de um conector, é preciso remover e adicionar de novo.
 
 ## Configuração
 

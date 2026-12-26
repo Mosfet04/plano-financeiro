@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
+import { DeviceKind } from "@/core/domain/device/device.entity";
+
 import { invalidInput, resolvePlanContext, unauthorized } from "./plan-context";
 
 const approveSchema = z.object({ userCode: z.string().trim().min(1).max(20) });
@@ -43,15 +45,23 @@ export async function revokeDevice(input: z.input<typeof revokeSchema>) {
   return { ok: true as const };
 }
 
+const issueSchema = z.object({ kind: z.enum([DeviceKind.AGENT, DeviceKind.CONNECTOR]) });
+
 /**
- * Token da rotina mensal do Claude. Aparece uma vez só, para colar no ambiente
- * da rotina; gerar outro revoga o anterior.
+ * Token da rotina mensal ou do conector do Claude. Aparece uma vez só, para
+ * colar lá; gerar outro do mesmo tipo revoga o anterior.
  */
-export async function issueAgentToken() {
+export async function issueToken(input: z.input<typeof issueSchema>) {
   const ctx = await resolvePlanContext();
   if (!ctx) return unauthorized;
 
-  const issued = await ctx.container.useCases.devicePairing.issueAgentToken(ctx.planId);
+  const parsed = issueSchema.safeParse(input);
+  if (!parsed.success) return invalidInput;
+
+  const issued = await ctx.container.useCases.devicePairing.issueToken(
+    ctx.planId,
+    parsed.data.kind
+  );
   revalidatePath("/dispositivos");
   return { ok: true as const, token: issued.token };
 }

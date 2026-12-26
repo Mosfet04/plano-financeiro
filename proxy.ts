@@ -10,8 +10,9 @@ const { auth } = NextAuth(authConfig);
  *
  * `/api/cron` fica de fora da sessão de propósito: ela se autentica por Bearer
  * na própria rota, porque quem chama é o Vercel Cron (ou o Claude), não um
- * navegador com cookie. `/api/watch` e `/api/agent` também: o relógio e a
- * rotina mensal usam o token de dispositivo, conferido em cada rota.
+ * navegador com cookie. `/api/watch`, `/api/agent` e `/api/mcp` também: o
+ * relógio, a rotina mensal e o conector do Claude usam o token de dispositivo,
+ * conferido em cada rota.
  */
 const PUBLIC_PATHS = [
   "/login",
@@ -20,6 +21,10 @@ const PUBLIC_PATHS = [
   "/api/watch",
   // Com a barra: só as rotas da rotina, não qualquer coisa que comece com "agent".
   "/api/agent/",
+  "/api/mcp",
+  // Não existe nada aqui, e é o 404 que importa: o Claude procura metadados de
+  // OAuth neste caminho, e o redirecionamento para /login pareceria uma resposta.
+  "/.well-known/",
   "/manifest.webmanifest",
   "/icon.svg",
   "/apple-icon",

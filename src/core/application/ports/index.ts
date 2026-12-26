@@ -151,10 +151,19 @@ export interface InvestmentRepository {
 
 export interface TransactionRepository {
   listByMonth(planId: string, month: YearMonth): Promise<Transaction[]>;
+  /** Datas civis "YYYY-MM-DD", as duas pontas incluídas. */
+  listByRange(planId: string, from: string, to: string): Promise<Transaction[]>;
   findById(id: string): Promise<Transaction | null>;
   findByClientRequestId(planId: string, key: string): Promise<Transaction | null>;
   save(transaction: Transaction): Promise<void>;
+  /**
+   * Grava os lançamentos e as metas que eles moveram, tudo ou nada: um print
+   * lançado pela metade seria pior que nenhum, porque reenviar duplicaria.
+   */
+  saveAll(transactions: readonly Transaction[], movedGoals: readonly Goal[]): Promise<void>;
   delete(id: string): Promise<void>;
+  /** Numa instrução só. O plano no filtro é a segunda tranca. */
+  deleteMany(planId: string, ids: readonly string[]): Promise<void>;
 }
 
 export interface NewMarketRates {
