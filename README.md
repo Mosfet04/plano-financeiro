@@ -484,10 +484,15 @@ Gerar outro revoga o anterior.
    domínio na rede, sem mexer em **Network access**. Sem API credentials (planos Team ou
    Enterprise), use as variáveis `PLANO_AGENT_TOKEN` e, se a URL mudar, `PLANO_API_URL`, e
    adicione o domínio em **Network access** → **Custom**.
-3. Crie a rotina com `/schedule`: cron `0 12 2 * *` (dia 2, 9h em São Paulo), prompt
+3. Crie a rotina com `/schedule`: cron `0 12 2,28 * *` (dias 2 e 28, 9h em São Paulo), prompt
    "Leia `routines/monthly-review.md` e siga as instruções".
 
-Se a virada do mês ainda não foi feita, a rotina só deixa um lembrete: com os saldos velhos,
+**Uma rotina, dois momentos.** No dia 28 ela compara o PicPay com os lançamentos, enquanto o mês está
+aberto, deixa uma sugestão com o que conferir e diz quanto de fatura descontar na virada. No dia 2,
+com o mês fechado, faz a revisão. O PicPay entra pelo conector do claude.ai, só com as ferramentas de
+consulta, e é o **único** conector ligado a ela.
+
+Se a virada do mês ainda não foi feita, a rotina do dia 2 só deixa um lembrete: com os saldos velhos,
 qualquer sugestão sairia de números errados.
 
 ## Claude nas conversas (MCP)
