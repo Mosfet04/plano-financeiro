@@ -1,4 +1,3 @@
-import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 import {
@@ -13,14 +12,14 @@ import { owned, type PlanScope } from "@/app/operations/scope";
 import { ok } from "@/core/domain/shared/result";
 
 import { presentGoal } from "../presenters";
-import { defined, defineTool, withImpact } from "../tool";
+import { defined, defineTool, withImpact, type ToolHost } from "../tool";
 
 /** Item novo vai para o fim da lista, como nos formulários do app. */
 export const LAST_IN_LIST = 99;
 
-export function registerGoalTools(server: McpServer, scope: PlanScope): void {
+export function registerGoalTools(host: ToolHost, scope: PlanScope): void {
   defineTool(
-    server,
+    host,
     "save_goal",
     {
       title: "Criar ou editar meta",
@@ -55,7 +54,7 @@ export function registerGoalTools(server: McpServer, scope: PlanScope): void {
   );
 
   defineTool(
-    server,
+    host,
     "delete_goal",
     {
       title: "Apagar meta",
@@ -73,7 +72,7 @@ export function registerGoalTools(server: McpServer, scope: PlanScope): void {
   );
 
   defineTool(
-    server,
+    host,
     "resolve_pending_goal",
     {
       title: "Resolver meta pendente na virada",

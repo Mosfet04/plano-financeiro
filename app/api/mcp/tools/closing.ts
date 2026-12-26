@@ -1,4 +1,3 @@
-import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 import { previewTurnover, reopenMonth, settleMonth } from "@/app/operations/closing";
@@ -15,7 +14,7 @@ import {
   presentInvestment,
   presentSuggestion,
 } from "../presenters";
-import { defineTool, withImpact } from "../tool";
+import { defineTool, withImpact, type ToolHost } from "../tool";
 
 const presentSettlement = (headline: ProjectionHeadline) => ({
   startMonth: headline.startMonth,
@@ -25,11 +24,11 @@ const presentSettlement = (headline: ProjectionHeadline) => ({
   minCashMonth: headline.minCashMonth,
 });
 
-export function registerClosingTools(server: McpServer, scope: PlanScope): void {
+export function registerClosingTools(host: ToolHost, scope: PlanScope): void {
   const { container, planId } = scope;
 
   defineTool(
-    server,
+    host,
     "preview_month_turnover",
     {
       title: "Preparar a virada do mês (sem gravar)",
@@ -84,7 +83,7 @@ export function registerClosingTools(server: McpServer, scope: PlanScope): void 
   );
 
   defineTool(
-    server,
+    host,
     "settle_month",
     {
       title: "Fazer a virada do mês",
@@ -107,7 +106,7 @@ export function registerClosingTools(server: McpServer, scope: PlanScope): void 
   );
 
   defineTool(
-    server,
+    host,
     "reopen_month",
     {
       title: "Reabrir mês fechado",
@@ -125,7 +124,7 @@ export function registerClosingTools(server: McpServer, scope: PlanScope): void 
   );
 
   defineTool(
-    server,
+    host,
     "decide_suggestion",
     {
       title: "Aplicar ou recusar sugestão",

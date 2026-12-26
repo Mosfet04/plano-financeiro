@@ -171,12 +171,13 @@ export class DevicePairingUseCase {
 
   /**
    * Resolve o dispositivo pelo token e renova o prazo de 90 dias. O tipo tem de
-   * bater: o token da rotina não abre as rotas do relógio, nem o contrário.
+   * ser um dos que a rota aceita: o token da rotina não abre as rotas do
+   * relógio, nem o contrário.
    */
-  async authenticate(token: string, kind: DeviceKind): Promise<Result<Device>> {
+  async authenticate(token: string, ...kinds: readonly DeviceKind[]): Promise<Result<Device>> {
     const now = this.clock.now();
     const device = await this.devices.findByTokenHash(this.secrets.hash(token));
-    if (!device || device.kind !== kind || !isDeviceActive(device, now)) {
+    if (!device || !kinds.includes(device.kind) || !isDeviceActive(device, now)) {
       return err(new DomainError("DEVICE_UNAUTHORIZED", "Relógio não pareado. Pareie de novo."));
     }
 

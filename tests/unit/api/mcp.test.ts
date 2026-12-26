@@ -3,7 +3,7 @@ import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/cli
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createPlanMcpHandler } from "@/app/api/mcp/server";
+import { createPlanMcpHandler, type McpMode } from "@/app/api/mcp/server";
 import { DomainError, err, ok } from "@/core/domain/shared/result";
 import { reais } from "@/core/domain/shared/money";
 import { DeviceKind } from "@/core/domain/device/device.entity";
@@ -69,15 +69,19 @@ async function read(name: string, args: Record<string, unknown> = {}): Promise<J
   return JSON.parse(result.text);
 }
 
-beforeEach(async () => {
-  world = inMemoryContainer();
-  handler = createPlanMcpHandler({ planId: PLAN_ID, container: world.container });
+async function connect(mode: McpMode) {
+  handler = createPlanMcpHandler({ planId: PLAN_ID, container: world.container }, mode);
   client = new Client({ name: "teste", version: "1.0.0" });
   await client.connect(
     new StreamableHTTPClientTransport(new URL("https://plano.test/api/mcp"), {
       fetch: (url, init) => handler.fetch(new Request(url, init)),
     })
   );
+}
+
+beforeEach(async () => {
+  world = inMemoryContainer();
+  await connect("conversation");
 });
 afterEach(async () => {
   await client.close();
@@ -105,6 +109,7 @@ describe("POST /api/mcp", () => {
         method: "POST",
         headers: {
           "content-type": "application/json",
+          accept: "application/json, text/event-stream",
           ...(authorization ? { authorization } : {}),
         },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
@@ -122,15 +127,87 @@ describe("POST /api/mcp", () => {
     }
   );
 
-  it("só aceita token de conector: o do relógio e o da rotina levam 401", async () => {
-    authenticate.mockImplementation(async (_token: string, kind: string) =>
-      kind === DeviceKind.CONNECTOR
-        ? err(new DomainError("DEVICE_UNAUTHORIZED", "não"))
-        : ok({ planId: PLAN_ID })
-    );
+  it("aceita conector e rotina; o token do relógio leva 401", async () => {
+    authenticate.mockResolvedValue(err(new DomainError("DEVICE_UNAUTHORIZED", "não")));
     const response = await post("Bearer pfw_do-relogio");
     expect(response.status).toBe(401);
-    expect(authenticate).toHaveBeenCalledWith("pfw_do-relogio", DeviceKind.CONNECTOR);
+    expect(authenticate).toHaveBeenCalledWith(
+      "pfw_do-relogio",
+      DeviceKind.CONNECTOR,
+      DeviceKind.AGENT
+    );
+  });
+
+  it("o tipo do token decide: a rotina não enxerga nenhuma ferramenta que grava", async () => {
+    const toolsWith = async (kind: DeviceKind) => {
+      authenticate.mockResolvedValue(ok({ planId: PLAN_ID, kind }));
+      return (await post("Bearer qualquer")).text();
+    };
+    const agent = await toolsWith(DeviceKind.AGENT);
+    expect(agent).toContain("submit_review");
+    expect(agent).not.toContain('create_transactions"');
+    const connector = await toolsWith(DeviceKind.CONNECTOR);
+    expect(connector).toContain("create_transactions");
+    expect(connector).not.toContain("submit_review");
+  });
+});
+
+describe("modo revisão (rotina mensal)", () => {
+  beforeEach(async () => {
+    await client.close();
+    await handler.close();
+    await connect("review");
+  });
+
+  it("lê e entrega, e chamar uma gravação pelo nome falha sem gravar", async () => {
+    const { tools } = await client.listTools();
+    expect(tools.map((tool) => tool.name).sort()).toEqual([...READS, "submit_review"].sort());
+
+    for (const name of WRITES) {
+      const refused = await call(name, {}).then(
+        (result) => result.isError,
+        () => true
+      );
+      expect(refused, name).toBe(true);
+    }
+    expect(world.rows.map.size).toBe(0);
+  });
+
+  it("a revisão vira sugestão pendente, em centavos, sem mexer no plano", async () => {
+    const before = await read("get_assumptions");
+    const result = await read("submit_review", {
+      summary: "Tudo certo.",
+      suggestions: [
+        {
+          title: "Subir o reforço",
+          rationale: "Sobrou.",
+          change: { kind: "SET_SAVINGS_BOOST", startsOn: "2027-01", endsOn: null, amount: 300.5 },
+        },
+        { title: "Conferir gasto", rationale: "Parece dobrado.", change: { kind: "NOTE" } },
+      ],
+    });
+    expect(result.suggestions[0].change.amount).toBe(300.5);
+    expect(world.submitted[0]!.suggestions[0]).toMatchObject({
+      status: "PENDING",
+      change: { amount: 30_050 },
+    });
+    expect(await read("get_assumptions")).toEqual(before);
+    expect((await read("get_overview")).pendingSuggestions).toHaveLength(2);
+  });
+
+  it("sugestão com id de outro plano derruba a revisão inteira", async () => {
+    const result = await call("submit_review", {
+      summary: "x",
+      suggestions: [
+        {
+          title: "x",
+          rationale: "x",
+          change: { kind: "SET_CATEGORY_BUDGET", categoryId: "cat-alheia", monthlyBudget: 1 },
+        },
+      ],
+    });
+    expect(result.isError).toBe(true);
+    expect(world.submitted).toHaveLength(0);
   });
 });
 

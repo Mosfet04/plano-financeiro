@@ -454,18 +454,24 @@ quitação, menor caixa e reforço, antes e depois. Uma sugestão com id que nã
 revisão inteira. Uma revisão nova aposenta (`SUPERSEDED`) as sugestões pendentes da anterior,
 porque elas foram medidas contra um plano que já mudou.
 
-**API** (`app/api/agent/*`, fora da sessão no `proxy.ts`):
+**Ela usa o MCP em modo revisão.** O mesmo `/api/mcp` das
+[conversas](#claude-nas-conversas-mcp), aberto com o token da rotina, traz todas as leituras e
+simulações, mais `submit_review`, que entrega o resumo e até 8 sugestões. As ferramentas que gravam
+não existem nesse modo: a rotina roda sem ninguém para aprovar, então a trava fica no servidor, não
+no prompt. Com os lançamentos à vista, ela explica cada desvio, separa a folga que se repete da
+renda extra e aponta repetido, conta fixa contada duas vezes e assinatura não cadastrada.
 
-| Rota                       | O que faz                                                  |
-| -------------------------- | ---------------------------------------------------------- |
-| `GET /api/agent/review`    | tudo o que a revisão precisa ler, dinheiro em centavos     |
-| `POST /api/agent/simulate` | testa até 10 mudanças no motor, sem gravar: antes × depois |
-| `POST /api/agent/review`   | entrega o resumo e até 8 sugestões, que viram pendentes    |
+Ela chama por [`routines/plano.sh`](routines/plano.sh), um `curl`: é assim que o proxy da nuvem
+anexa o token sem o agente ver. **Não adicione o conector das conversas à rotina.** Ele grava no
+plano, e lá não há quem aprove.
+
+As rotas antigas (`GET /api/agent/review`, `POST /api/agent/simulate` e `POST /api/agent/review`,
+em centavos) continuam de pé como reserva.
 
 **O token** é gerado em `/dispositivos` → Rotina do Claude e aparece uma vez só. Ele é um
 `devices` com `kind = AGENT`: mesmo hash, mesma expiração por 90 dias sem uso, mesma revogação dos
-relógios. O tipo é conferido na autenticação, então o token da rotina não abre `/api/watch` e o
-do relógio não abre `/api/agent`. Ele também só enxerga o plano de quem o gerou, nunca os outros.
+relógios. O tipo é conferido na autenticação, então o token da rotina não abre `/api/watch`, o
+do relógio não abre `/api/agent` nem o MCP, e no MCP o da rotina só abre o modo revisão. Ele também só enxerga o plano de quem o gerou, nunca os outros.
 Gerar outro revoga o anterior.
 
 **Configurar a rotina** (uma vez):
@@ -529,8 +535,8 @@ O que vale saber antes de mexer:
   não tem como provar que você viu a lista.
 
 **O token** é um `devices` com `kind = CONNECTOR`: mesmo hash, mesma expiração por 90 dias sem uso,
-mesma revogação. É o mais forte dos três, porque **lê e altera o plano inteiro**; os do relógio e
-da rotina não abrem o MCP. Gerar outro revoga o anterior, e como o claude.ai não deixa trocar o
+mesma revogação. É o mais forte dos três, porque **lê e altera o plano inteiro**; o do
+relógio não abre o MCP, e o da rotina só abre o modo revisão, sem gravar. Gerar outro revoga o anterior, e como o claude.ai não deixa trocar o
 token de um conector, é preciso remover e adicionar de novo.
 
 ## Configuração

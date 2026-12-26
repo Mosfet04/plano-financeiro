@@ -143,7 +143,7 @@ export function DispositivosClient({
       <TokenCard
         kind="AGENT"
         title="Rotina do Claude"
-        description="Todo dia 2 a rotina lê o plano, testa ajustes no motor e deixa sugestões no Resumo para você aplicar ou recusar. Ela não muda nada sozinha. O token só dá acesso ao seu plano e só às rotas da rotina."
+        description="Todo dia 2 a rotina lê o plano e os lançamentos, testa ajustes no motor e deixa sugestões no Resumo para você aplicar ou recusar. O token dela lê tudo, mas não muda o plano."
         copyHint="Copie agora — ele não aparece de novo. Cadastre como API credential do ambiente da rotina, em claude.ai/code."
         replaceWarning="Gerar outro token desliga o atual. A rotina só volta a funcionar com o novo."
         tokens={agentTokens}

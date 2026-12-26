@@ -15,6 +15,18 @@ function errorText(error: DomainError): string {
   return `${error.code}: ${error.message}${details}`;
 }
 
+/**
+ * `read` não grava nada. `write` muda o plano. `review` entrega a revisão
+ * mensal: grava sugestões, que só mudam o plano quando a pessoa aplica no app.
+ */
+export type ToolAccess = "read" | "write" | "review";
+
+/** O servidor e o que o token da vez pode fazer nele. */
+export interface ToolHost {
+  readonly server: McpServer;
+  readonly access: ReadonlySet<ToolAccess>;
+}
+
 interface ToolConfig<Schema extends z.ZodObject> {
   readonly title: string;
   readonly description: string;
@@ -23,21 +35,25 @@ interface ToolConfig<Schema extends z.ZodObject> {
    * `write` marca tudo que grava como destrutivo, até a criação: é o sinal que
    * o Claude usa para pedir a sua permissão antes de chamar.
    */
-  readonly access: "read" | "write";
+  readonly access: ToolAccess;
 }
 
 /**
- * Registra uma ferramenta. Campo desconhecido é erro, não é ignorado: numa
+ * Registra uma ferramenta, se o token puder usá-la. A que não pode nem existe
+ * no servidor daquela requisição: não há o que contornar com um prompt.
+ *
+ * Campo desconhecido é erro, não é ignorado: numa
  * edição parcial, um nome errado passaria por "nada mudou" sem ninguém notar.
  */
 export function defineTool<Schema extends z.ZodObject>(
-  server: McpServer,
+  host: ToolHost,
   name: string,
   config: ToolConfig<Schema>,
   run: (input: z.output<Schema>) => Promise<Result<unknown>>
 ): void {
-  const readOnly = config.access === "read";
-  server.registerTool(
+  if (!host.access.has(config.access)) return;
+
+  host.server.registerTool(
     name,
     {
       title: config.title,
@@ -45,8 +61,8 @@ export function defineTool<Schema extends z.ZodObject>(
       inputSchema: config.input.strict() as z.ZodObject,
       annotations: {
         title: config.title,
-        readOnlyHint: readOnly,
-        destructiveHint: !readOnly,
+        readOnlyHint: config.access === "read",
+        destructiveHint: config.access === "write",
         openWorldHint: false,
       },
     },

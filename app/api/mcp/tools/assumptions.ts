@@ -1,4 +1,3 @@
-import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 import * as operations from "@/app/operations/assumptions";
@@ -33,7 +32,7 @@ import {
   presentReserveTarget,
   presentYieldPolicy,
 } from "../presenters";
-import { defined, defineTool, withImpact } from "../tool";
+import { defined, defineTool, withImpact, type ToolHost } from "../tool";
 import { LAST_IN_LIST } from "./goals";
 
 const PARTIAL =
@@ -59,7 +58,7 @@ const indexerProblem = (patch: Record<string, unknown>): string | undefined =>
 /** O antes de uma linha única por plano, que não tem repositório de leitura própria. */
 type FromSnapshot = (snapshot: PlanSnapshot) => object | null;
 
-export function registerAssumptionTools(server: McpServer, scope: PlanScope): void {
+export function registerAssumptionTools(host: ToolHost, scope: PlanScope): void {
   const { container, planId } = scope;
   const { repos } = container;
 
@@ -73,7 +72,7 @@ export function registerAssumptionTools(server: McpServer, scope: PlanScope): vo
     prepare: (patch: Record<string, unknown>) => Preparation = () => ({})
   ) {
     defineTool(
-      server,
+      host,
       name,
       {
         title: config.title,
@@ -114,7 +113,7 @@ export function registerAssumptionTools(server: McpServer, scope: PlanScope): vo
     save: (input: never) => Promise<Result<unknown>>
   ) {
     defineTool(
-      server,
+      host,
       name,
       {
         title: config.title,
@@ -250,7 +249,7 @@ export function registerAssumptionTools(server: McpServer, scope: PlanScope): vo
   );
 
   defineTool(
-    server,
+    host,
     "set_reserve_target",
     {
       title: "Definir alvo da reserva",
@@ -276,7 +275,7 @@ export function registerAssumptionTools(server: McpServer, scope: PlanScope): vo
   );
 
   defineTool(
-    server,
+    host,
     "set_savings_boost",
     {
       title: "Definir reforço de meta",
@@ -297,7 +296,7 @@ export function registerAssumptionTools(server: McpServer, scope: PlanScope): vo
   );
 
   defineTool(
-    server,
+    host,
     "set_extra_amortization",
     {
       title: "Definir amortização extra",
@@ -331,7 +330,7 @@ export function registerAssumptionTools(server: McpServer, scope: PlanScope): vo
   type RemovableType = keyof typeof removers;
 
   defineTool(
-    server,
+    host,
     "delete_assumption",
     {
       title: "Apagar premissa",

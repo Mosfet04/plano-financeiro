@@ -1,4 +1,3 @@
-import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 import { idSchema, transactionFields } from "@/app/operations/schemas";
@@ -17,7 +16,7 @@ import { ok } from "@/core/domain/shared/result";
 import type { Transaction } from "@/core/domain/transaction/transaction.entity";
 
 import { presentAllowance, presentTransaction } from "../presenters";
-import { closedMonthWarnings, defineTool } from "../tool";
+import { closedMonthWarnings, defineTool, type ToolHost } from "../tool";
 
 /** Data mais velha que isto costuma ser ano lido errado num print. */
 const OLD_DAYS = 60;
@@ -32,7 +31,7 @@ const movedGoalWarnings = (goals: readonly Goal[]) =>
       `A meta "${goal.name}" passa para ${goal.targetMonth ? formatMonth(goal.targetMonth) : "sem mês"}, o mês do pagamento.`
   );
 
-export function registerTransactionTools(server: McpServer, scope: PlanScope): void {
+export function registerTransactionTools(host: ToolHost, scope: PlanScope): void {
   const { container, planId } = scope;
 
   async function batchWarnings(batch: PreparedBatch): Promise<string[]> {
@@ -71,7 +70,7 @@ export function registerTransactionTools(server: McpServer, scope: PlanScope): v
   }
 
   defineTool(
-    server,
+    host,
     "preview_transactions",
     {
       title: "Conferir lançamentos (sem gravar)",
@@ -109,7 +108,7 @@ export function registerTransactionTools(server: McpServer, scope: PlanScope): v
   );
 
   defineTool(
-    server,
+    host,
     "create_transactions",
     {
       title: "Lançar gastos e entradas",
@@ -139,7 +138,7 @@ export function registerTransactionTools(server: McpServer, scope: PlanScope): v
   );
 
   defineTool(
-    server,
+    host,
     "update_transaction",
     {
       title: "Corrigir lançamento",
@@ -165,7 +164,7 @@ export function registerTransactionTools(server: McpServer, scope: PlanScope): v
   );
 
   defineTool(
-    server,
+    host,
     "delete_transactions",
     {
       title: "Apagar lançamentos",

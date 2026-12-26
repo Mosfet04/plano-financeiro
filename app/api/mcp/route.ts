@@ -10,19 +10,25 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 /**
- * O MCP que liga o plano às conversas com o Claude. Fora da sessão no
- * `proxy.ts`: quem fecha a porta é o token de conector, conferido aqui antes de
- * ler o corpo. O plano vem do token, nunca de um parâmetro.
+ * O MCP que liga o plano ao Claude: às conversas e à rotina mensal. Fora da
+ * sessão no `proxy.ts`: quem fecha a porta é o token, conferido aqui antes de
+ * ler o corpo. O plano e o que dá para fazer vêm do token, nunca de um
+ * parâmetro — com o da rotina, as ferramentas que gravam não existem.
  */
 async function handle(request: NextRequest): Promise<Response> {
   const token = bearerToken(request);
   if (!token) return unauthorized();
 
   const container = buildContainer();
-  const device = await container.useCases.devicePairing.authenticate(token, DeviceKind.CONNECTOR);
+  const device = await container.useCases.devicePairing.authenticate(
+    token,
+    DeviceKind.CONNECTOR,
+    DeviceKind.AGENT
+  );
   if (!device.ok) return unauthorized();
 
-  return createPlanMcpHandler({ planId: device.value.planId, container }).fetch(request);
+  const mode = device.value.kind === DeviceKind.CONNECTOR ? "conversation" : "review";
+  return createPlanMcpHandler({ planId: device.value.planId, container }, mode).fetch(request);
 }
 
 const unauthorized = () =>

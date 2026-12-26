@@ -1,9 +1,9 @@
 /**
- * Quem usa o token. O relógio fala com `/api/watch`; a rotina mensal do Claude
- * fala com `/api/agent`; as conversas com o Claude falam com `/api/mcp`. Um
- * token não abre as rotas do outro: vazar o da rotina não deixa ninguém lançar
- * gasto, e o do relógio não lê o plano inteiro. O do conector é o mais forte —
- * lê e altera tudo.
+ * Quem usa o token, e o que ele abre. O relógio fala só com `/api/watch`. A
+ * rotina mensal do Claude lê tudo, lançamentos inclusive, por `/api/mcp` em
+ * modo revisão (e por `/api/agent`), mas só grava sugestões: vazar o token dela
+ * expõe os dados, não muda o plano. O do conector é o mais forte: lê e altera
+ * tudo.
  */
 export const DeviceKind = {
   WATCH: "WATCH",

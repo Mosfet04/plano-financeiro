@@ -8,6 +8,11 @@ import type { CashAccount } from "@/core/domain/cash/cash-account.entity";
 import type { MonthClosing } from "@/core/domain/closing/month-closing.entity";
 import type { ExtraAmortization } from "@/core/domain/financing/financing.entity";
 import type { PlanSnapshot } from "@/core/domain/plan/plan-snapshot";
+import type {
+  PlanReview,
+  PlanSuggestion,
+  ReviewWithSuggestions,
+} from "@/core/domain/review/plan-review.entity";
 import { reais } from "@/core/domain/shared/money";
 import { monthOfISODate } from "@/core/domain/shared/month";
 import type { Transaction } from "@/core/domain/transaction/transaction.entity";
@@ -142,7 +147,13 @@ export function inMemoryContainer() {
     saveExtraAmortization: async (extra: ExtraAmortization) => void extras.set(extra.id, extra),
     deleteExtraAmortization: async (id: string) => void extras.delete(id),
   };
-  const reviews = { listRecent: async () => [], findSuggestion: async () => null };
+  const submitted: ReviewWithSuggestions[] = [];
+  const reviews = {
+    listRecent: async (_planId: string, limit: number) => submitted.slice(0, limit),
+    findSuggestion: async () => null,
+    submit: async (review: PlanReview, suggestions: readonly PlanSuggestion[]) =>
+      void submitted.unshift({ review, suggestions }),
+  };
   const ids = { generate: nextId };
 
   const closeMonth = new CloseMonthUseCase(plans as never, transactions as never, clock);
@@ -184,5 +195,16 @@ export function inMemoryContainer() {
     },
   } as unknown as AppContainer;
 
-  return { container, state, categories, goals, cashAccounts, investments, rows, closings, extras };
+  return {
+    container,
+    state,
+    categories,
+    goals,
+    cashAccounts,
+    investments,
+    rows,
+    closings,
+    extras,
+    submitted,
+  };
 }
