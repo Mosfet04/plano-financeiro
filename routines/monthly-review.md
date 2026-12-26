@@ -141,7 +141,8 @@ Não são erros, então não aponte:
 - compra e estorno que se anulam;
 - conta de `recurringItems` sem lançamento: o plano já a desconta;
 - lançamento em `MEAL_CARD`: o VA é do Swile, e o PicPay não o vê;
-- compra de um mês já fechado que continua na fatura aberta, se foi lançada naquele mês.
+- compra de um mês já fechado que continua na fatura aberta, se foi lançada naquele mês;
+- gasto deste mês que já tinha saído do saldo na última conferência: não conta em dobro (veja C4).
 
 ### C4. A dívida do cartão na virada
 
